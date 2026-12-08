@@ -1,10 +1,10 @@
-# Deteksi Penyakit Unggas Berbasis Citra Feses Menggunakan YOLOv11
+# Deteksi Kategori Visual Feses Ayam sebagai Alat Bantu Skrining Penyakit Unggas Menggunakan YOLOv8 dan YOLO11
 
-Proyek ini merupakan implementasi sistem deteksi objek berbasis *Deep Learning* untuk mengidentifikasi kondisi kesehatan unggas melalui citra feses. Model dikembangkan dengan melakukan *fine-tuning* pada arsitektur **YOLOv11 Nano (`yolo11n`)** dan diintegrasikan ke dalam layanan antarmuka pemrograman aplikasi (API) menggunakan **FastAPI**.
+Repository ini berisi implementasi lengkap proyek *Deep Learning* (Kelompok 4) untuk mendeteksi dan melokalisasi empat kategori kondisi visual feses ayam berbasis deteksi objek menggunakan arsitektur **YOLOv8** (`YOLOv8n`) dan **YOLO11** (`YOLO11n`, `YOLO11s`, `YOLO11m`), lengkap dengan *pipeline* pembersihan data bebas kebocoran (*data leakage*), perbandingan penanganan ketidakseimbangan kelas (**Random Oversampling / ROS** vs **Class Weight / CW**), serta layanan REST API menggunakan **FastAPI**.
 
-## Latar Belakang dan Kelas Target
+---
 
-Deteksi dini penyakit pada unggas melalui pengamatan visual feses membantu peternak dalam memantau kesehatan ternak secara cepat. Model dalam proyek ini dilatih untuk mengenali dan melokalisasi empat kelas kondisi feses unggas:
+## Kelas Target
 
 | ID Kelas | Label | Keterangan |
 | :---: | :--- | :--- |
@@ -20,105 +20,151 @@ Deteksi dini penyakit pada unggas melalui pengamatan visual feses membantu peter
 ```text
 .
 ├── api/
-│   ├── main.py                      # Implementasi REST API menggunakan FastAPI
-│   └── YOLOv11n_Class Weight.pt     # Bobot model YOLOv11n hasil pelatihan
+│   ├── main.py                                          # Implementasi REST API (FastAPI)
+│   ├── YOLOv11s_augmented.pt                            # Bobot model terbaik aktif pada API (YOLO11s ROS, 18,3 MB)
+│   └── YOLOv11n_Class Weight.pt                         # Bobot pembanding (YOLO11n Class Weight, 25,4 MB)
+├── notebook_projects/
+│   ├── [Data_Preparation]_Poultry_Disease_Classification.ipynb  # Pembersihan data, dHash, group-aware split, ROS
+│   ├── YOLOv8n_augmentasi.ipynb                         # Pelatihan & evaluasi YOLOv8n (ROS)
+│   ├── YOLOv8n_classweight.ipynb                        # Pelatihan & evaluasi YOLOv8n (Class Weight)
+│   ├── YOLOv11n_augmentasi.ipynb                        # Pelatihan & evaluasi YOLO11n (ROS)
+│   ├── YOLOv11n_classweight.ipynb                       # Pelatihan & evaluasi YOLO11n (Class Weight)
+│   ├── YOLOv11s_augmentation.ipynb                      # Pelatihan & evaluasi YOLO11s (ROS - Model Terbaik)
+│   ├── YOLOv11s_classweight.ipynb                       # Pelatihan & evaluasi YOLO11s (Class Weight)
+│   ├── YOLOv11m_augmentasi.ipynb                        # Pelatihan & evaluasi YOLO11m (ROS)
+│   └── YOLOv11m_classweight.ipynb                       # Pelatihan & evaluasi YOLO11m (Class Weight)
+├── requirements.txt                                     # Daftar dependensi Python
 ├── .gitignore
 └── README.md
 ```
 
 ---
 
-## Alur Kerja Sistem
+## Ringkasan Metodologi & Hasil
 
-Secara garis besar, pengembangan sistem ini terbagi menjadi dua tahap utama, yaitu pelatihan model (*training pipeline*) dan penyajian model melalui API (*inference pipeline*).
-
-### 1. Tahap Pelatihan Model
-1. **Pengumpulan dan Penyeragaman Dataset**
-   Data citra dan anotasi dikumpulkan dari beberapa sumber, meliputi dataset publik (Kaggle/Zenodo dan Roboflow) serta data anotasi segmentasi yang disimpan di Google Drive. Seluruh label diseragamkan ke dalam empat kelas target (`cocci`, `healthy`, `ncd`, `salmo`).
-2. **Audit dan Pembersihan Data**
-   Sebelum pelatihan, dilakukan pemeriksaan otomatis terhadap integritas berkas untuk mendeteksi citra yang rusak (*corrupt*), label yang kosong atau hilang, koordinat *bounding box* di luar batas normal, serta citra duplikat menggunakan perbandingan *hash* MD5. Berkas yang bermasalah dan duplikat dibersihkan agar tidak memengaruhi kualitas pelatihan.
-3. **Pembagian Dataset (*Data Splitting*)**
-   Dataset bersih dibagi menjadi tiga himpunan dengan proporsi **70% data latih (*train*)**, **15% data validasi (*valid*)**, dan **15% data uji (*test*)**.
-4. **Penanganan Ketidakseimbangan Kelas (*Class Imbalance*)**
-   Distribusi data antar kelas yang tidak seimbang—khususnya pada kelas `ncd` yang jumlahnya lebih sedikit—ditangani melalui eksperimen pembobotan kelas (*class weight* bawaan Ultralytics `cls_pw`) yang menghasilkan bobot akhir `YOLOv11n_Class Weight.pt`, serta pendekatan *Random Oversampling* (ROS) pada himpunan latih sebagai pembanding.
-5. **Pelatihan dan Evaluasi Model**
-   Model `yolo11n.pt` dilatih ulang (*fine-tuning*) menggunakan pustaka Ultralytics. Performa model dievaluasi pada data validasi dan data uji menggunakan metrik standar deteksi objek, yaitu *Precision*, *Recall*, *mAP50*, dan *mAP50-95*.
-
-### 2. Tahap Inferensi melalui API
-1. Klien mengirimkan berkas citra feses melalui permintaan HTTP `POST` ke endpoint `/predict`.
-2. Server membaca aliran *byte* gambar dan melakukan pra-pemrosesan dengan mengonversinya ke format citra RGB menggunakan Pillow (`PIL`).
-3. Model `YOLOv11n_Class Weight.pt` menjalankan inferensi dengan ukuran masukan `imgsz=640` dan ambang batas kepercayaan (*confidence threshold*) default `0.4`.
-4. Hasil deteksi berupa nama kelas, nilai kepercayaan (*confidence score*), dan koordinat *bounding box* (`xyxy`) dikembalikan kepada klien dalam format JSON.
+1. **Pembersihan Data & Anti-Leakage (`[Data_Preparation]_Poultry_Disease_Classification.ipynb`)**:
+   - Integrasi data dari Kaggle/Zenodo dan anotasi *bounding box* Roboflow (6.812 citra mentah).
+   - Validasi integritas citra & label, deduplikasi eksak berbasis **MD5**, serta deteksi kemiripan visual (*near-duplicate*) menggunakan **dHash** (ambang jarak Hamming ≤ 6).
+   - Pembagian dataset **70% train / 15% val / 15% test** menggunakan **Group-Aware Stratified Split** agar citra yang mirip secara visual tidak tersebar lintas *split*.
+2. **Penanganan Ketidakseimbangan Kelas**:
+   - **Jalur ROS (Random Oversampling)**: Duplikasi sampel kelas minoritas pada *train set* (khususnya `ncd`) agar distribusi latih seimbang.
+   - **Jalur CW (Class Weight)**: Pelatihan pada *train set* asli dengan pembobotan kerugian klasifikasi (`cls_pw = 0.5`) dan augmentasi *online*.
+3. **Model Terbaik**:
+   - **YOLO11s (ROS)** (`api/YOLOv11s_augmented.pt`) dipilih untuk layanan API dengan performa *test set* tertinggi: **mAP@0.5 = 0,872**, **mAP@0.5:0.95 = 0,535**, **Precision = 0,858**, dan **Recall = 0,813**.
 
 ---
 
-## Cara Menjalankan API
+## Bobot Model
 
-### Prasyarat
-Pastikan **Python 3.10** atau versi yang lebih baru telah terpasang pada sistem Anda, kemudian pasang pustaka yang dibutuhkan menggunakan `pip`:
+Bobot model utama untuk menjalankan API (**`api/YOLOv11s_augmented.pt`**, ukuran ~18,3 MB) **sudah tersedia langsung di dalam repository ini** sehingga API dapat langsung dijalankan setelah melakukan *clone*.
+
+> **Catatan Google Drive (Opsional):** Apabila seluruh bobot eksperimen (8 model, termasuk varian `YOLO11m`) ingin diunduh secara terpisah, tautan Google Drive dapat ditambahkan di sini:
+> - Link Google Drive Bobot Lengkap: `[Tambahkan tautan Google Drive di sini jika diperlukan]`
+
+---
+
+## Instalasi Dependensi
+
+Pastikan **Python 3.10+** sudah terpasang, lalu buat *virtual environment* (opsional namun disarankan) dan pasang seluruh dependensi dari `requirements.txt`:
 
 ```bash
-pip install fastapi uvicorn ultralytics pillow python-multipart
+git clone https://github.com/Sands225/Poultry-Disease-Classification.git
+cd Poultry-Disease-Classification
+
+python -m venv venv
+# Windows (PowerShell):
+.\venv\Scripts\Activate.ps1
+# Linux / macOS:
+# source venv/bin/activate
+
+pip install -r requirements.txt
 ```
 
-**Alternatif menggunakan Conda:**
-Apabila Anda menggunakan Conda, buat dan aktifkan lingkungan virtual terlebih dahulu sebelum memasang dependensi:
+---
 
-```bash
-conda create -n poultry-yolo python=3.10 -y
-conda activate poultry-yolo
-pip install fastapi uvicorn ultralytics pillow python-multipart
-```
+## Cara Menjalankan Pengembangan & Pelatihan Model (Notebook)
 
-Pastikan berkas bobot model `YOLOv11n_Class Weight.pt` berada di dalam direktori `api/` sejajar dengan `main.py`.
+Notebook di dalam folder `notebook_projects/` dirancang untuk dijalankan di **Google Colab (GPU T4/L4)** maupun **Jupyter Notebook/Lab** lokal:
+
+1. **Persiapan Dataset**:
+   - Buka dan jalankan `notebook_projects/[Data_Preparation]_Poultry_Disease_Classification.ipynb`.
+   - Sesuaikan *path* direktori dataset/Google Drive pada sel konfigurasi awal.
+   - Jalankan seluruh sel secara berurutan untuk menghasilkan dataset bersih (`train`/`val`/`test`) beserta versi ROS (`data.yaml`).
+2. **Pelatihan & Evaluasi Model**:
+   - Pilih salah satu notebook pelatihan di `notebook_projects/` (misalnya `YOLOv11s_augmentation.ipynb` untuk model terbaik).
+   - Pastikan *path* `data.yaml` mengarah ke hasil tahap *Data Preparation*.
+   - Jalankan seluruh sel untuk melatih model, mengevaluasi metrik (*Precision*, *Recall*, *mAP@0.5*, *mAP@0.5:0.95*), dan menyimpan bobot terbaik (`best.pt`).
+3. **Integrasi ke API**:
+   - Salin bobot hasil pelatihan ke folder `api/` (secara default `api/main.py` memuat `api/YOLOv11s_augmented.pt`).
+
+---
+
+## Cara Menjalankan API (FastAPI)
 
 ### Menjalankan Server Lokal
+
 Jalankan perintah berikut dari direktori utama (*root*) proyek:
 
 ```bash
 uvicorn api.main:app --reload
 ```
 
-Atau apabila dijalankan dari dalam direktori `api/`:
+Atau dari dalam direktori `api/`:
 
 ```bash
+cd api
 uvicorn main:app --reload
 ```
 
-Setelah server berjalan, layanan dapat diakses melalui alamat `http://127.0.0.1:8000`. Dokumentasi interaktif (Swagger UI) tersedia pada `http://127.0.0.1:8000/docs` untuk menguji endpoint secara langsung melalui peramban.
+Setelah server aktif, layanan tersedia di:
+- **Base URL**: `http://127.0.0.1:8000`
+- **Dokumentasi Interaktif (Swagger UI)**: `http://127.0.0.1:8000/docs`
 
----
+### Daftar Endpoint
 
-## Dokumentasi Endpoint API
-
-### 1. Cek Status Layanan
+#### 1. Cek Status Server
 - **Endpoint**: `GET /`
-- **Deskripsi**: Memastikan server API dalam kondisi aktif.
 - **Contoh Respons**:
   ```json
   {
-    "status": "online"
+    "status": "online",
+    "model": "YOLOv11s_augmented.pt",
+    "classes": {
+      "0": "cocci",
+      "1": "healthy",
+      "2": "ncd",
+      "3": "salmo"
+    }
   }
   ```
 
-### 2. Prediksi Penyakit Unggas
+#### 2. Prediksi Citra Feses Unggas
 - **Endpoint**: `POST /predict`
 - **Parameter**:
-  - `file` (*form-data*, wajib): Berkas gambar feses unggas (JPG/PNG).
-  - `conf` (*query*, opsional, default `0.4`): Ambang batas minimum *confidence score* deteksi.
-- **Contoh Pengujian dengan `curl`**:
+  - `file` (*form-data*, wajib): Berkas gambar feses unggas (`JPG`/`PNG`). Berkas non-gambar akan ditolak dengan status `400 Bad Request`.
+  - `conf` (*query*, opsional, default `0.4`, rentang `0.0`–`1.0`): Ambang batas minimum *confidence score*.
+- **Contoh Pengujian via `curl`**:
   ```bash
   curl -X POST "http://127.0.0.1:8000/predict?conf=0.4" \
        -F "file=@contoh_feses.jpg"
   ```
-- **Contoh Respons**:
+- **Contoh Respons (`200 OK`)**:
   ```json
   {
+    "status": "success",
+    "filename": "contoh_feses.jpg",
+    "image_size": {
+      "width": 640,
+      "height": 480
+    },
+    "confidence_threshold": 0.4,
+    "total_detections": 1,
     "detections": [
       {
-        "class_name": "cocci",
-        "confidence": 0.8921,
-        "bbox": [112.45, 84.12, 340.88, 295.67]
+        "class_id": 2,
+        "class_name": "ncd",
+        "confidence": 0.6793,
+        "bbox_xyxy": [112.45, 84.12, 340.88, 295.67]
       }
     ]
   }
