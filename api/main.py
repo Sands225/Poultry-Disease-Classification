@@ -9,7 +9,7 @@ from PIL import Image
 from ultralytics import YOLO
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-MODEL_NAME = "YOLOv11n_Class Weight.pt"
+MODEL_NAME = "YOLOv11s_augmented.pt"
 MODEL_PATH = os.path.join(BASE_DIR, MODEL_NAME)
 
 VALIDATION_MESSAGES = {
