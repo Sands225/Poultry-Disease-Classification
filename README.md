@@ -21,8 +21,7 @@ Repository ini berisi implementasi lengkap proyek *Deep Learning* (Kelompok 4) u
 .
 ├── api/
 │   ├── main.py                                          # Implementasi REST API (FastAPI)
-│   ├── YOLOv11s_augmented.pt                            # Bobot model terbaik aktif pada API (YOLO11s ROS, 18,3 MB)
-│   └── YOLOv11n_Class Weight.pt                         # Bobot pembanding (YOLO11n Class Weight, 25,4 MB)
+│   └── YOLOv11s_augmented.pt                            # Bobot model terbaik aktif pada API (YOLO11s ROS, 18,3 MB)
 ├── notebook_projects/
 │   ├── [Data_Preparation]_Poultry_Disease_Classification.ipynb  # Pembersihan data, dHash, group-aware split, ROS
 │   ├── YOLOv8n_augmentasi.ipynb                         # Pelatihan & evaluasi YOLOv8n (ROS)
